@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f2eb">
+<title>Floor-plan walkthrough — reference scaffold</title>
+<style>
+  :root{--paper:#f5f2eb;--ink:#2d2a26;--muted:#776f64;--line:#ded7cb;--accent:#9a5b32;--panel:rgba(245,242,235,.94)}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--paper);color:var(--ink);font:14px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+  #stage{position:fixed;inset:0}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  .top{position:fixed;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;display:flex;gap:8px;align-items:center;pointer-events:none;z-index:5}
+  .pill{pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 13px;box-shadow:0 6px 18px rgba(45,42,38,.08);backdrop-filter:blur(8px);white-space:nowrap}
+  .title{font-weight:650;overflow:hidden;text-overflow:ellipsis;max-width:44vw}
+  .status{margin-left:auto;color:var(--muted);font-size:12px}
+  .rooms{position:fixed;left:10px;right:10px;bottom:calc(78px + env(safe-area-inset-bottom));display:flex;gap:6px;overflow:auto;z-index:5;padding:4px 2px 8px}
+  .rooms button,.act{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 12px;color:var(--ink);cursor:pointer;white-space:nowrap;box-shadow:0 4px 12px rgba(45,42,38,.07)}
+  .rooms button.on{border-color:var(--accent);color:var(--accent)}
+  .bar{position:fixed;left:10px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:6}
+  .bar .act{flex:1;text-align:center}
+  #stick{position:fixed;left:calc(18px + env(safe-area-inset-left));bottom:calc(150px + env(safe-area-inset-bottom));width:108px;height:108px;border-radius:50%;background:rgba(245,242,235,.55);border:1px solid var(--line);z-index:5;touch-action:none}
+  #knob{position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;background:var(--accent);opacity:.85;pointer-events:none}
+  #drawer{position:fixed;top:0;right:0;bottom:0;width:min(380px,88vw);background:var(--panel);border-left:1px solid var(--line);z-index:10;transform:translateX(100%);transition:transform .2s ease;padding:calc(18px + env(safe-area-inset-top)) 16px 18px;overflow:auto}
+  #drawer.open{transform:none}
+  #drawer h2{margin:0 0 6px;font-size:16px}
+  #drawer p{color:var(--muted);margin:0 0 14px}
+  #refs{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+  #refs figure{margin:0}
+  #refs img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:#e9e3d8}
+  #refs figcaption{font-size:11px;color:var(--muted);margin-top:4px;word-break:break-word}
+  #gate{position:fixed;inset:0;display:grid;place-items:center;background:var(--paper);z-index:20;padding:24px}
+  #gate .card{max-width:560px;background:#fffdf9;border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 20px 60px rgba(45,42,38,.10)}
+  #gate h1{font-size:20px;margin:0 0 8px}
+  #gate code{background:#eee8dd;padding:2px 5px;border-radius:5px}
+  #gate ol{padding-left:20px;color:var(--muted)}
+  .err{color:#a13d2d}
+  @media (min-width:900px){#stick{display:none}.top{left:18px;right:18px}.rooms,.bar{left:18px;right:18px}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}
+</script>
+</head>
+<body>
+<div id="stage"></div>
+
+<div class="top">
+  <div class="pill title" id="title">Floor-plan walkthrough</div>
+  <div class="pill status" id="status">Loading house.json…</div>
+</div>
+
+<div class="rooms" id="rooms"></div>
+
+<div class="bar">
+  <button class="act" id="capture" disabled>Capture room</button>
+  <button class="act" id="refsBtn" disabled>References</button>
+  <button class="act" id="reset">Reset view</button>
+</div>
+
+<div id="stick"><div id="knob"></div></div>
+
+<aside id="drawer">
+  <h2>Reference photos</h2>
+  <p>Supplied images only. Paths come from <code>house.json</code>.</p>
+  <div id="refs"></div>
+</aside>
+
+<div id="gate">
+  <div class="card">
+    <h1>Waiting for real source material</h1>
+    <p id="gateMsg">This scaffold contains no invented rooms, walls, furniture, or client media.</p>
+    <ol>
+      <li>Put the real plan at <code>walkthrough-prototype/assets/plan.png</code>.</li>
+      <li>Put real reference photos in <code>walkthrough-prototype/assets/references/</code>.</li>
+      <li>Author <code>walkthrough-prototype/house.json</code> from <code>house.template.json</code> using measured sizes only.</li>
+      <li>Serve the folder: <code>py -3 -m http.server 8000</code>, then open <code>http://localhost:8000/walkthrough-prototype/</code>.</li>
+    </ol>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+const $ = (s) => document.querySelector(s);
+const gate = $('#gate'), gateMsg = $('#gateMsg'), statusEl = $('#status');
+const titleEl = $('#title'), roomsEl = $('#rooms');
+const stage = $('#stage');
+const drawer = $('#drawer'), refsEl = $('#refs');
+
+let scene, camera, renderer, sun, waterMeshes = [];
+let house = null, collision = [], roomButtons = [], currentRoom = null;
+const keys = new Set();
+const stick = { x: 0, y: 0, active: false };
+const player = { x: 0, z: 0, yaw: 0, pitch: 0, eye: 1.62, radius: 0.26 };
+const clock = new THREE.Clock();
+let ready = false;
+
+function fail(message) {
+  gate.style.display = 'grid';
+  gateMsg.innerHTML = message;
+  gateMsg.classList.add('err');
+  statusEl.textContent = 'Not ready';
+}
+
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+function initScene() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xe9e3d8);
+  scene.fog = new THREE.Fog(0xe9e3d8, 28, 90);
+
+  camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.06, 240);
+  camera.rotation.order = 'YXZ';
+
+  renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  stage.appendChild(renderer.domElement);
+
+  scene.add(new THREE.HemisphereLight(0xdce8ff, 0x8a6b4f, 1.15));
+  sun = new THREE.DirectionalLight(0xffd0a0, 2.35);
+  sun.position.set(-14, 9, -11);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1536, 1536);
+  sun.shadow.camera.left = -30; sun.shadow.camera.right = 30;
+  sun.shadow.camera.top = 30; sun.shadow.camera.bottom = -30;
+  sun.shadow.camera.near = 1; sun.shadow.camera.far = 80;
+  sun.shadow.bias = -0.0004;
+  scene.add(sun);
+
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+  bindControls();
+  renderer.setAnimationLoop(tick);
+}
+
+function bindControls() {
+  addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(k)) e.preventDefault();
+    keys.add(k);
+  });
+  addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+
+  let dragging = false, lastX = 0, lastY = 0;
+  const down = (x, y) => { dragging = true; lastX = x; lastY = y; };
+  const move = (x, y) => {
+    if (!dragging || !ready) return;
+    player.yaw -= (x - lastX) * 0.0042;
+    player.pitch = clamp(player.pitch - (y - lastY) * 0.0035, -1.35, 1.35);
+    lastX = x; lastY = y;
+  };
+  const up = () => { dragging = false; };
+
+  renderer.domElement.addEventListener('mousedown', (e) => down(e.clientX, e.clientY));
+  addEventListener('mousemove', (e) => move(e.clientX, e.clientY));
+  addEventListener('mouseup', up);
+  renderer.domElement.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) down(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: true });
+  renderer.domElement.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 1) move(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: true });
+  renderer.domElement.addEventListener('touchend', up);
+
+  const setStick = (e) => {
+    const r = stick.getBoundingClientRect();
+    const dx = e.clientX - (r.left + r.width / 2);
+    const dy = e.clientY - (r.top + r.height / 2);
+    const d = Math.min(1, Math.hypot(dx, dy) / (r.width / 2 - 20));
+    const a = Math.atan2(dy, dx);
+    stick.x = Math.cos(a) * d;
+    stick.y = Math.sin(a) * d;
+    $('#knob').style.transform = `translate(${stick.x * 32}px,${stick.y * 32}px)`;
+  };
+  stick.addEventListener('pointerdown', (e) => { stick.active = true; stick.setPointerCapture(e.pointerId); setStick(e); });
+  stick.addEventListener('pointermove', (e) => { if (stick.active) setStick(e); });
+  const endStick = () => { stick.active = false; stick.x = 0; stick.y = 0; $('#knob').style.transform = ''; };
+  stick.addEventListener('pointerup', endStick);
+  stick.addEventListener('pointercancel', endStick);
+
+  $('#reset').addEventListener('click', () => goToRoom(0));
+  $('#refsBtn').addEventListener('click', () => drawer.classList.toggle('open'));
+  $('#capture').addEventListener('click', () => captureRoom());
+}
+
+function material(color, rough = 0.8, metal = 0) {
+  return new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: rough, metalness: metal });
+}
+
+function addBox(x, y, z, w, h, d, mat, solid = false, rotY = 0) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  mesh.position.set(x, y, z);
+  mesh.rotation.y = rotY;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  if (solid) {
+    const c = Math.abs(Math.cos(rotY)), s = Math.abs(Math.sin(rotY));
+    collision.push({
+      minX: x - (c * w + s * d) / 2, maxX: x + (c * w + s * d) / 2,
+      minZ: z - (s * w + c * d) / 2, maxZ: z + (s * w + c * d) / 2
+    });
+  }
+  return mesh;
+}
+
+function addPlanTexture(bounds) {
+  const src = house.plan || 'assets/plan.png';
+  new THREE.TextureLoader().load(src, (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const w = bounds.maxX - bounds.minX, d = bounds.maxZ - bounds.minZ;
+    const plane = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, d),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, transparent: true, opacity: 0.42 })
+    );
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.set((bounds.minX + bounds.maxX) / 2, 0.012, (bounds.minZ + bounds.maxZ) / 2);
+    plane.receiveShadow = true;
+    scene.add(plane);
+  }, undefined, () => { /* plan image optional; floor colours still render */ });
+}
+
+function wallPiece(a, b, t0, t1, y0, y1, thickness, mat) {
+  if (t1 - t0 < 0.008 || y1 - y0 < 0.008) return;
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const len = Math.hypot(dx, dz);
+  if (len < 0.01) return;
+  const ux = dx / len, uz = dz / len;
+  const mid = (t0 + t1) / 2;
+  const x = a[0] + ux * mid, z = a[1] + uz * mid;
+  const h = y1 - y0;
+  addBox(x, y0 + h / 2, z, t1 - t0, h, thickness, mat, true, -Math.atan2(dz, dx));
+  if (mat.userData && mat.userData.glass) return;
+}
+
+function addWall(w) {
+  const h = w.height ?? house.wallHeight ?? 2.7;
+  const th = w.thickness ?? 0.12;
+  const mat = material(w.color || '#e7e1d5', 0.92);
+  const a = w.a, b = w.b;
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const openings = [...(w.openings || [])].sort((p, q) => p.start - q.start);
+  let cursor = 0;
+  for (const o of openings) {
+    const s = clamp(o.start, 0, len), e = clamp(o.end, 0, len);
+    wallPiece(a, b, cursor, s, 0, h, th, mat);
+    const bottom = o.bottom ?? 0, top = o.top ?? h;
+    wallPiece(a, b, s, e, 0, bottom, th, mat);
+    if (o.glass) {
+      const dx = b[0] - a[0], dz = b[1] - a[1], ux = dx / len, uz = dz / len;
+      const mid = (s + e) / 2;
+      const glass = addBox(a[0] + ux * mid, (bottom + top) / 2, a[1] + uz * mid, e - s, top - bottom, 0.025,
+        new THREE.MeshPhysicalMaterial({ color: 0xa9c6d4, transparent: true, opacity: 0.34, roughness: 0.08, metalness: 0.05 }),
+        false, -Math.atan2(dz, dx));
+      glass.castShadow = false;
+    }
+    wallPiece(a, b, s, e, top, h, th, mat);
+    cursor = Math.max(cursor, e);
+  }
+  wallPiece(a, b, cursor, len, 0, h, th, mat);
+}
+
+function addFurniture(f) {
+  const mat = material(f.color || '#8a6a4f', f.rough ?? 0.82, f.metal ?? 0);
+  if (f.type === 'cylinder') {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(f.r || 0.3, f.r || 0.3, f.h || 0.5, 16), mat);
+    mesh.position.set(f.x, (f.h || 0.5) / 2, f.z);
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh);
+    if (f.solid) collision.push({ minX: f.x - (f.r || 0.3), maxX: f.x + (f.r || 0.3), minZ: f.z - (f.r || 0.3), maxZ: f.z + (f.r || 0.3) });
+    return;
+  }
+  addBox(f.x, (f.h || 0.45) / 2, f.z, f.w || 0.8, f.h || 0.45, f.d || 0.8, mat, !!f.solid, f.rot || 0);
+}
+
+function addWater(p) {
+  const geo = new THREE.PlaneGeometry(p.w || 4, p.d || 3, 24, 18);
+  const mat = new THREE.MeshPhysicalMaterial({ color: 0x4e7f91, transparent: true, opacity: 0.74, roughness: 0.16, metalness: 0.12 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(p.x || 0, p.y ?? 0.04, p.z || 0);
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  waterMeshes.push({ mesh, base: Float32Array.from(geo.attributes.position.array) });
+}
+
+function buildHouse(data) {
+  const bounds = data.bounds || { minX: -6, minZ: -6, maxX: 6, maxZ: 6 };
+  addPlanTexture(bounds);
+
+  for (const room of data.rooms || []) {
+    const b = room.bounds;
+    if (!b) continue;
+    const floorColor = room.floorColor || (room.floor === 'oak' ? '#a97b4e' : '#ded7ca');
+    addBox((b.minX + b.maxX) / 2, -0.035, (b.minZ + b.maxZ) / 2,
+      b.maxX - b.minX, 0.07, b.maxZ - b.minZ, material(floorColor, 0.95), false);
+    for (const f of room.furniture || []) addFurniture(f);
+  }
+  for (const w of data.walls || []) addWall(w);
+  for (const l of data.lights || []) {
+    const light = new THREE.PointLight(new THREE.Color(l.color || '#ffd6a0'), l.intensity ?? 1.1, l.distance ?? 7, 2);
+    light.position.set(l.x || 0, l.y ?? 2.2, l.z || 0);
+    scene.add(light);
+  }
+  for (const p of data.water || []) addWater(p);
+
+  if (data.sun) sun.position.set(data.sun.x ?? -14, data.sun.y ?? 9, data.sun.z ?? -11);
+  if (data.exposure) renderer.toneMappingExposure = data.exposure;
+
+  titleEl.textContent = data.title || 'Floor-plan walkthrough';
+  renderRoomButtons(data.rooms || []);
+  renderReferences(data.rooms || []);
+  player.eye = data.eyeHeight ?? 1.62;
+  goToRoom(0);
+}
+
+function renderRoomButtons(rooms) {
+  roomsEl.innerHTML = '';
+  roomButtons = rooms.map((room, i) => {
+    const b = document.createElement('button');
+    b.textContent = room.name || `Room ${i + 1}`;
+    b.addEventListener('click', () => goToRoom(i));
+    roomsEl.appendChild(b);
+    return b;
+  });
+}
+
+function renderReferences(rooms) {
+  refsEl.innerHTML = '';
+  const paths = rooms.flatMap((r) => (r.referencePhotos || []).map((src) => ({ src, room: r.name || '' })));
+  if (!paths.length) refsEl.innerHTML = '<p>No reference photos listed in house.json.</p>';
+  for (const item of paths) {
+    const fig = document.createElement('figure');
+    const img = document.createElement('img');
+    img.src = item.src; img.alt = item.room; img.loading = 'lazy';
+    const cap = document.createElement('figcaption');
+    cap.textContent = item.room;
+    fig.append(img, cap);
+    refsEl.appendChild(fig);
+  }
+}
+
+function goToRoom(i) {
+  const room = house && house.rooms && house.rooms[i];
+  if (!room) return;
+  currentRoom = i;
+  roomButtons.forEach((b, n) => b.classList.toggle('on', n === i));
+  const c = room.camera || {};
+  const b = room.bounds || {};
+  player.x = c.x ?? (b.minX != null ? (b.minX + b.maxX) / 2 : 0);
+  player.z = c.z ?? (b.minZ != null ? (b.minZ + b.maxZ) / 2 : 0);
+  player.yaw = c.yaw ?? 0;
+  player.pitch = c.pitch ?? 0;
+  statusEl.textContent = `${room.name || 'Room'} · ${(room.referencePhotos || []).length} ref photo(s)`;
+}
+
+function blocked(x, z) {
+  for (const b of collision) {
+    if (x > b.minX - player.radius && x < b.maxX + player.radius && z > b.minZ - player.radius && z < b.maxZ + player.radius) return true;
+  }
+  return false;
+}
+
+function tick() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (ready) {
+    let fwd = 0, side = 0;
+    if (keys.has('w') || keys.has('arrowup')) fwd += 1;
+    if (keys.has('s') || keys.has('arrowdown')) fwd -= 1;
+    if (keys.has('d') || keys.has('arrowright')) side += 1;
+    if (keys.has('a') || keys.has('arrowleft')) side -= 1;
+    fwd += -stick.y; side += stick.x;
+    const speed = (keys.has('shift') ? 3.4 : 1.9) * dt;
+    const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+    const rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
+    const dx = (fx * fwd + rx * side) * speed;
+    const dz = (fz * fwd + rz * side) * speed;
+    const bounds = house.bounds || { minX: -30, minZ: -30, maxX: 30, maxZ: 30 };
+    if (!blocked(player.x + dx, player.z)) player.x = clamp(player.x + dx, bounds.minX + 0.2, bounds.maxX - 0.2);
+    if (!blocked(player.x, player.z + dz)) player.z = clamp(player.z + dz, bounds.minZ + 0.2, bounds.maxZ - 0.2);
+  }
+  camera.position.set(player.x, player.eye, player.z);
+  camera.rotation.set(player.pitch, player.yaw, 0);
+  for (const w of waterMeshes) {
+    const pos = w.mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = w.base[i * 3], y = w.base[i * 3 + 1];
+      pos.setZ(i, Math.sin(x * 2.1 + clock.elapsedTime * 1.4) * 0.025 + Math.sin(y * 1.7 + clock.elapsedTime) * 0.018);
+    }
+    pos.needsUpdate = true;
+  }
+  renderer.render(scene, camera);
+}
+
+function captureRoom() {
+  if (!ready) return;
+  renderer.render(scene, camera);
+  const a = document.createElement('a');
+  const name = (house.rooms[currentRoom]?.name || 'room').replace(/[^a-z0-9_-]+/gi, '-').toLowerCase();
+  a.download = `${name}-${Date.now()}.png`;
+  a.href = renderer.domElement.toDataURL('image/png');
+  a.click();
+}
+
+async function load() {
+  try {
+    const res = await fetch('house.json', { cache: 'no-store' });
+    if (!res.ok) throw new Error(`house.json returned ${res.status}`);
+    const data = await res.json();
+    if (!Array.isArray(data.rooms) || !data.rooms.length) throw new Error('house.json has no rooms yet');
+    house = data;
+    initScene();
+    buildHouse(data);
+    gate.style.display = 'none';
+    $('#capture').disabled = false;
+    $('#refsBtn').disabled = false;
+    ready = true;
+  } catch (err) {
+    fail(`Could not start the walkthrough: ${err.message}. If you opened this file directly, use a local HTTP server instead of file://.`);
+  }
+}
+
+load();
+</script>
+</body>
+</html>
