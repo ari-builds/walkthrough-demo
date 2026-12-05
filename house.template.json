@@ -1,0 +1,51 @@
+{
+  "_instruction": "Copy to house.json. Replace only with measurements read from the real plan.png and details supported by real reference photos. Empty arrays are intentional: no example geometry is supplied.",
+  "title": "Untitled property walkthrough",
+  "plan": "assets/plan.png",
+  "eyeHeight": 1.62,
+  "exposure": 1.0,
+  "wallHeight": 2.7,
+  "bounds": { "minX": 0, "minZ": 0, "maxX": 0, "maxZ": 0 },
+  "sun": { "x": -14, "y": 9, "z": -11 },
+  "_bounds_note": "Use the same metre coordinate system as room/wall coordinates. Set values from the printed plan scale. Do not guess.",
+  "rooms": [],
+  "_room_shape": {
+    "id": "room-id",
+    "name": "Room name",
+    "bounds": { "minX": 0, "minZ": 0, "maxX": 0, "maxZ": 0 },
+    "floor": "oak",
+    "floorColor": "#a97b4e",
+    "camera": { "x": 0, "z": 0, "yaw": 0, "pitch": 0 },
+    "referencePhotos": ["assets/references/example.jpg"],
+    "furniture": [
+      {
+        "type": "box",
+        "x": 0,
+        "z": 0,
+        "w": 0.8,
+        "h": 0.45,
+        "d": 0.8,
+        "color": "#8a6a4f",
+        "solid": true,
+        "rot": 0
+      }
+    ]
+  },
+  "walls": [],
+  "_wall_shape": {
+    "a": [0, 0],
+    "b": [0, 0],
+    "height": 2.7,
+    "thickness": 0.12,
+    "color": "#e7e1d5",
+    "openings": [
+      { "start": 0, "end": 0, "bottom": 0, "top": 2.1, "glass": false }
+    ],
+    "_opening_note": "start/end are metres along the wall from point a. A door is bottom 0; a window has bottom > 0 and glass true."
+  },
+  "lights": [],
+  "_light_shape": { "type": "point", "x": 0, "y": 2.2, "z": 0, "color": "#ffd6a0", "intensity": 1.1, "distance": 7 },
+  "water": [],
+  "_water_shape": { "x": 0, "y": 0.04, "z": 0, "w": 4, "d": 3 },
+  "unrecreated": []
+}
