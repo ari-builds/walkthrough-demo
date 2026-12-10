@@ -30,7 +30,7 @@
   #refs figure{margin:0}
   #refs img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:#e9e3d8}
   #refs figcaption{font-size:11px;color:var(--muted);margin-top:4px;word-break:break-word}
-  #gate{position:fixed;inset:0;display:grid;place-items:center;background:var(--paper);z-index:20;padding:24px}
+  #gate{position:fixed;inset:0;display:none;place-items:center;background:var(--paper);z-index:20;padding:24px}
   #gate .card{max-width:560px;background:#fffdf9;border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 20px 60px rgba(45,42,38,.10)}
   #gate h1{font-size:20px;margin:0 0 8px}
   #gate code{background:#eee8dd;padding:2px 5px;border-radius:5px}
@@ -47,7 +47,7 @@
 
 <div class="top">
   <div class="pill title" id="title">Floor-plan walkthrough</div>
-  <div class="pill status" id="status">Loading house.json…</div>
+  <div class="pill status" id="status">Loading walkthrough…</div>
 </div>
 
 <div class="rooms" id="rooms"></div>
@@ -68,14 +68,8 @@
 
 <div id="gate">
   <div class="card">
-    <h1>Waiting for real source material</h1>
-    <p id="gateMsg">This scaffold contains no invented rooms, walls, furniture, or client media.</p>
-    <ol>
-      <li>Put the real plan at <code>walkthrough-prototype/assets/plan.png</code>.</li>
-      <li>Put real reference photos in <code>walkthrough-prototype/assets/references/</code>.</li>
-      <li>Author <code>walkthrough-prototype/house.json</code> from <code>house.template.json</code> using measured sizes only.</li>
-      <li>Serve the folder: <code>py -3 -m http.server 8000</code>, then open <code>http://localhost:8000/walkthrough-prototype/</code>.</li>
-    </ol>
+    <h1>Walkthrough unavailable</h1>
+    <p id="gateMsg">The 3D walkthrough could not be loaded. Please try refreshing the page.</p>
   </div>
 </div>
 
@@ -101,6 +95,7 @@ function fail(message) {
   gateMsg.innerHTML = message;
   gateMsg.classList.add('err');
   statusEl.textContent = 'Not ready';
+  console.error('Walkthrough failed:', message);
 }
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -502,10 +497,10 @@ function load() {
     house = data;
     initScene();
     buildHouse(data);
-    gate.style.display = 'none';
     $('#capture').disabled = false;
     $('#refsBtn').disabled = false;
     ready = true;
+    console.log('Walkthrough loaded successfully');
   } catch (err) {
     fail(`Could not start the walkthrough: ${err.message}.`);
   }
