@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f5f2eb">
-<title>Floor-plan walkthrough — reference scaffold</title>
+<title>NetClicks Demo House — 3D walkthrough</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27><text y=%2714%27>🏠</text></svg>">
 <style>
-  :root{--paper:#f5f2eb;--ink:#2d2a26;--muted:#776f64;--line:#ded7cb;--accent:#9a5b32;--panel:rgba(245,242,235,.94)}
+  :root{--paper:#f5f2eb;--ink:#2d2a26;--muted:#776f64;--line:#ded7cb;--accent:#9a5b32;--panel:rgba(245,242,235,.94);--accent-strong:#7b4224}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;overflow:hidden;background:var(--paper);color:var(--ink);font:14px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
   #stage{position:fixed;inset:0}
@@ -15,11 +16,13 @@
   .pill{pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 13px;box-shadow:0 6px 18px rgba(45,42,38,.08);backdrop-filter:blur(8px);white-space:nowrap}
   .title{font-weight:650;overflow:hidden;text-overflow:ellipsis;max-width:44vw}
   .status{margin-left:auto;color:var(--muted);font-size:12px}
+  .demo-badge{font-size:11px;background:var(--accent);color:#fff;padding:2px 8px;border-radius:999px;font-weight:600}
   .rooms{position:fixed;left:10px;right:10px;bottom:calc(78px + env(safe-area-inset-bottom));display:flex;gap:6px;overflow:auto;z-index:5;padding:4px 2px 8px}
   .rooms button,.act{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 12px;color:var(--ink);cursor:pointer;white-space:nowrap;box-shadow:0 4px 12px rgba(45,42,38,.07)}
   .rooms button.on{border-color:var(--accent);color:var(--accent)}
   .bar{position:fixed;left:10px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:6}
   .bar .act{flex:1;text-align:center}
+  .bar .act:disabled{opacity:.4;cursor:not-allowed}
   #stick{position:fixed;left:calc(18px + env(safe-area-inset-left));bottom:calc(150px + env(safe-area-inset-bottom));width:108px;height:108px;border-radius:50%;background:rgba(245,242,235,.55);border:1px solid var(--line);z-index:5;touch-action:none}
   #knob{position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;background:var(--accent);opacity:.85;pointer-events:none}
   #drawer{position:fixed;top:0;right:0;bottom:0;width:min(380px,88vw);background:var(--panel);border-left:1px solid var(--line);z-index:10;transform:translateX(100%);transition:transform .2s ease;padding:calc(18px + env(safe-area-inset-top)) 16px 18px;overflow:auto}
@@ -36,10 +39,15 @@
   #gate code{background:#eee8dd;padding:2px 5px;border-radius:5px}
   #gate ol{padding-left:20px;color:var(--muted)}
   .err{color:#a13d2d}
-  @media (min-width:900px){#stick{display:none}.top{left:18px;right:18px}.rooms,.bar{left:18px;right:18px}}
+  .tour-bar{position:fixed;left:10px;right:10px;bottom:calc(112px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 12px;box-shadow:0 4px 12px rgba(45,42,38,.07)}
+  .tour-bar .tour-label{color:var(--muted);font-size:12px;min-width:160px}
+  .tour-bar .tour-progress{flex:1;height:4px;background:var(--line);border-radius:2px;overflow:hidden}
+  .tour-bar .tour-progress>div{height:100%;background:var(--accent);width:0%;transition:width .1s linear}
+  .tour-bar .act.small{padding:6px 10px;font-size:12px}
+  @media (min-width:900px){#stick{display:none}.top{left:18px;right:18px}.rooms,.bar,.tour-bar{left:18px;right:18px}}
 </style>
 <script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}
+{"imports":{"three":"./assets/vendor/three.module.js"}}
 </script>
 </head>
 <body>
@@ -47,10 +55,19 @@
 
 <div class="top">
   <div class="pill title" id="title">Floor-plan walkthrough</div>
+  <span class="demo-badge" id="demoBadge">Demo</span>
   <div class="pill status" id="status">Loading walkthrough…</div>
 </div>
 
 <div class="rooms" id="rooms"></div>
+
+<div class="tour-bar" id="tourBar" style="display:none">
+  <span class="tour-label" id="tourLabel">Tour stopped</span>
+  <div class="tour-progress"><div id="tourProgress"></div></div>
+  <button class="act small" id="tourPlay" disabled>Play</button>
+  <button class="act small" id="tourPause" disabled style="display:none">Pause</button>
+  <button class="act small" id="tourStop">Stop</button>
+</div>
 
 <div class="bar">
   <button class="act" id="capture" disabled>Capture room</button>
@@ -81,6 +98,9 @@ const gate = $('#gate'), gateMsg = $('#gateMsg'), statusEl = $('#status');
 const titleEl = $('#title'), roomsEl = $('#rooms');
 const stage = $('#stage');
 const drawer = $('#drawer'), refsEl = $('#refs');
+const tourBar = $('#tourBar'), tourLabel = $('#tourLabel'), tourProgress = $('#tourProgress');
+const tourPlay = $('#tourPlay'), tourPause = $('#tourPause'), tourStop = $('#tourStop');
+const demoBadge = $('#demoBadge');
 
 let scene, camera, renderer, sun, waterMeshes = [];
 let house = null, collision = [], roomButtons = [], currentRoom = null;
@@ -89,6 +109,12 @@ const stick = { x: 0, y: 0, active: false };
 const player = { x: 0, z: 0, yaw: 0, pitch: 0, eye: 1.62, radius: 0.26 };
 const clock = new THREE.Clock();
 let ready = false;
+
+let tourActive = false;
+let tourIndex = 0;
+let tourTimer = 0;
+let tourDuration = 0;
+let tourFrom = null, tourTo = null;
 
 function fail(message) {
   gate.style.display = 'grid';
@@ -117,7 +143,7 @@ function initScene() {
   renderer.toneMappingExposure = 1.0;
   stage.appendChild(renderer.domElement);
 
-  scene.add(new THREE.HemisphereLight(0xdce8ff, 0x8a6b4f, 1.15));
+  scene.add(new THREE.HemisphereLight(0xdce8ff, 0x8a6b4f, 1.55));
   sun = new THREE.DirectionalLight(0xffd0a0, 2.35);
   sun.position.set(-14, 9, -11);
   sun.castShadow = true;
@@ -127,6 +153,7 @@ function initScene() {
   sun.shadow.camera.near = 1; sun.shadow.camera.far = 80;
   sun.shadow.bias = -0.0004;
   scene.add(sun);
+  scene.add(new THREE.AmbientLight(0xfff2e0, 0.45));
 
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
@@ -140,7 +167,7 @@ function initScene() {
 function bindControls() {
   addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
-    if (['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(k)) e.preventDefault();
+    if (['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(k)) { e.preventDefault(); if (tourActive) pauseTour(); }
     keys.add(k);
   });
   addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
@@ -149,6 +176,7 @@ function bindControls() {
   const down = (x, y) => { dragging = true; lastX = x; lastY = y; };
   const move = (x, y) => {
     if (!dragging || !ready) return;
+    if (tourActive) pauseTour();
     player.yaw -= (x - lastX) * 0.0042;
     player.pitch = clamp(player.pitch - (y - lastY) * 0.0035, -1.35, 1.35);
     lastX = x; lastY = y;
@@ -166,8 +194,10 @@ function bindControls() {
   }, { passive: true });
   renderer.domElement.addEventListener('touchend', up);
 
+  const stickEl = document.getElementById('stick');
   const setStick = (e) => {
-    const r = stick.getBoundingClientRect();
+    if (tourActive) pauseTour();
+    const r = stickEl.getBoundingClientRect();
     const dx = e.clientX - (r.left + r.width / 2);
     const dy = e.clientY - (r.top + r.height / 2);
     const d = Math.min(1, Math.hypot(dx, dy) / (r.width / 2 - 20));
@@ -176,15 +206,19 @@ function bindControls() {
     stick.y = Math.sin(a) * d;
     $('#knob').style.transform = `translate(${stick.x * 32}px,${stick.y * 32}px)`;
   };
-  stick.addEventListener('pointerdown', (e) => { stick.active = true; stick.setPointerCapture(e.pointerId); setStick(e); });
-  stick.addEventListener('pointermove', (e) => { if (stick.active) setStick(e); });
+  stickEl.addEventListener('pointerdown', (e) => { stick.active = true; stickEl.setPointerCapture(e.pointerId); setStick(e); });
+  stickEl.addEventListener('pointermove', (e) => { if (stick.active) setStick(e); });
   const endStick = () => { stick.active = false; stick.x = 0; stick.y = 0; $('#knob').style.transform = ''; };
-  stick.addEventListener('pointerup', endStick);
-  stick.addEventListener('pointercancel', endStick);
+  stickEl.addEventListener('pointerup', endStick);
+  stickEl.addEventListener('pointercancel', endStick);
 
-  $('#reset').addEventListener('click', () => goToRoom(0));
+  $('#reset').addEventListener('click', () => { stopTour(); goToRoom(0); });
   $('#refsBtn').addEventListener('click', () => drawer.classList.toggle('open'));
   $('#capture').addEventListener('click', () => captureRoom());
+
+  tourPlay.addEventListener('click', startTour);
+  tourPause.addEventListener('click', pauseTour);
+  tourStop.addEventListener('click', stopTour);
 }
 
 function material(color, rough = 0.8, metal = 0) {
@@ -303,7 +337,7 @@ function buildHouse(data) {
   }
   for (const w of data.walls || []) addWall(w);
   for (const l of data.lights || []) {
-    const light = new THREE.PointLight(new THREE.Color(l.color || '#ffd6a0'), l.intensity ?? 1.1, l.distance ?? 7, 2);
+    const light = new THREE.PointLight(new THREE.Color(l.color || '#ffd6a0'), l.intensity ?? 16, l.distance ?? 10, 2);
     light.position.set(l.x || 0, l.y ?? 2.2, l.z || 0);
     scene.add(light);
   }
@@ -317,6 +351,12 @@ function buildHouse(data) {
   renderReferences(data.rooms || []);
   player.eye = data.eyeHeight ?? 1.62;
   goToRoom(0);
+
+  if (data.cameraTour && data.cameraTour.length) {
+    tourBar.style.display = 'flex';
+    tourPlay.disabled = false;
+    tourStop.disabled = true;
+  }
 }
 
 function renderRoomButtons(rooms) {
@@ -324,7 +364,7 @@ function renderRoomButtons(rooms) {
   roomButtons = rooms.map((room, i) => {
     const b = document.createElement('button');
     b.textContent = room.name || `Room ${i + 1}`;
-    b.addEventListener('click', () => goToRoom(i));
+    b.addEventListener('click', () => { stopTour(); goToRoom(i); });
     roomsEl.appendChild(b);
     return b;
   });
@@ -366,9 +406,70 @@ function blocked(x, z) {
   return false;
 }
 
+function startTour() {
+  if (!house.cameraTour || !house.cameraTour.length) return;
+  const resuming = tourTo && !tourActive && tourTimer < tourDuration && tourIndex >= 0 && tourLabel.textContent !== 'Tour stopped';
+  tourActive = true;
+  tourPlay.style.display = 'none';
+  tourPause.style.display = 'inline-flex';
+  tourStop.disabled = false;
+  if (!resuming) { tourIndex = 0; applyTourStop(0); }
+}
+
+function pauseTour() {
+  tourActive = false;
+  tourPlay.style.display = 'inline-flex';
+  tourPause.style.display = 'none';
+}
+
+function stopTour() {
+  tourActive = false;
+  tourIndex = 0;
+  tourTimer = 0;
+  tourPlay.style.display = 'inline-flex';
+  tourPause.style.display = 'none';
+  tourStop.disabled = true;
+  tourLabel.textContent = 'Tour stopped';
+  tourProgress.style.width = '0%';
+}
+
+function applyTourStop(idx) {
+  const tour = house.cameraTour;
+  if (!tour || idx >= tour.length) {
+    tourActive = false;
+    tourPlay.style.display = 'inline-flex';
+    tourPause.style.display = 'none';
+    tourStop.disabled = true;
+    tourLabel.textContent = 'Tour finished';
+    tourProgress.style.width = '100%';
+    return;
+  }
+  const stop = tour[idx];
+  tourIndex = idx;
+  tourTimer = 0;
+  const dist = Math.hypot(stop.x - player.x, stop.z - player.z);
+  tourDuration = clamp(dist * 900, 2200, 6000);
+  tourFrom = { x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch };
+  tourTo = stop;
+  tourLabel.textContent = `${idx + 1}/${tour.length} · ${stop.name || 'Stop'}`;
+  tourProgress.style.width = '0%';
+}
+
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (ready) {
+
+  if (tourActive && tourTo) {
+    tourTimer += dt * 1000;
+    const pct = clamp(tourTimer / tourDuration, 0, 1);
+    const t = pct * pct * (3 - 2 * pct);
+    const dyaw = Math.atan2(Math.sin(tourTo.yaw - tourFrom.yaw), Math.cos(tourTo.yaw - tourFrom.yaw));
+    player.x = tourFrom.x + (tourTo.x - tourFrom.x) * t;
+    player.z = tourFrom.z + (tourTo.z - tourFrom.z) * t;
+    player.yaw = tourFrom.yaw + dyaw * t;
+    player.pitch = tourFrom.pitch + ((tourTo.pitch ?? -0.1) - tourFrom.pitch) * t;
+    tourProgress.style.width = `${pct * 100}%`;
+    if (tourTimer >= tourDuration) applyTourStop(tourIndex + 1);
+  } else if (ready) {
     let fwd = 0, side = 0;
     if (keys.has('w') || keys.has('arrowup')) fwd += 1;
     if (keys.has('s') || keys.has('arrowdown')) fwd -= 1;
@@ -384,8 +485,10 @@ function tick() {
     if (!blocked(player.x + dx, player.z)) player.x = clamp(player.x + dx, bounds.minX + 0.2, bounds.maxX - 0.2);
     if (!blocked(player.x, player.z + dz)) player.z = clamp(player.z + dz, bounds.minZ + 0.2, bounds.maxZ - 0.2);
   }
+
   camera.position.set(player.x, player.eye, player.z);
   camera.rotation.set(player.pitch, player.yaw, 0);
+
   for (const w of waterMeshes) {
     const pos = w.mesh.geometry.attributes.position;
     for (let i = 0; i < pos.count; i++) {
@@ -394,6 +497,7 @@ function tick() {
     }
     pos.needsUpdate = true;
   }
+
   renderer.render(scene, camera);
 }
 
@@ -407,92 +511,11 @@ function captureRoom() {
   a.click();
 }
 
-const HOUSE_DATA = {
-  "_instruction": "Demo house.json with generic sample rooms for the walkthrough scaffold. Replace with real client data when available.",
-  "title": "Demo Property Walkthrough",
-  "plan": "assets/plan.png",
-  "eyeHeight": 1.62,
-  "exposure": 1.0,
-  "wallHeight": 2.7,
-  "bounds": { "minX": -8, "minZ": -8, "maxX": 8, "maxZ": 8 },
-  "sun": { "x": -14, "y": 9, "z": -11 },
-  "rooms": [
-    {
-      "id": "living",
-      "name": "Living Room",
-      "bounds": { "minX": -4, "minZ": -2, "maxX": 0, "maxZ": 4 },
-      "floor": "oak",
-      "floorColor": "#a97b4e",
-      "camera": { "x": -2, "z": 1, "yaw": 0.8, "pitch": -0.1 },
-      "referencePhotos": [],
-      "furniture": [
-        { "type": "box", "x": -3, "z": 0, "w": 2, "h": 0.7, "d": 1, "color": "#5d4e3d", "solid": true, "rot": 0 },
-        { "type": "box", "x": -1, "z": -1.5, "w": 1.2, "h": 0.4, "d": 0.7, "color": "#8a6a4f", "solid": true, "rot": 0 },
-        { "type": "cylinder", "x": -3.5, "z": 2.5, "r": 0.3, "h": 1.2, "color": "#3d3630", "solid": true }
-      ]
-    },
-    {
-      "id": "kitchen",
-      "name": "Kitchen",
-      "bounds": { "minX": -4, "minZ": -6, "maxX": 0, "maxZ": -2 },
-      "floor": "oak",
-      "floorColor": "#a97b4e",
-      "camera": { "x": -2, "z": -4, "yaw": -0.5, "pitch": -0.1 },
-      "referencePhotos": [],
-      "furniture": [
-        { "type": "box", "x": -3.5, "z": -2.5, "w": 1, "h": 0.9, "d": 0.6, "color": "#6b5b4a", "solid": true, "rot": 0 },
-        { "type": "box", "x": -1.5, "z": -5.5, "w": 1, "h": 0.9, "d": 0.6, "color": "#6b5b4a", "solid": true, "rot": 0 }
-      ]
-    },
-    {
-      "id": "bedroom",
-      "name": "Bedroom",
-      "bounds": { "minX": 0, "minZ": -6, "maxX": 4, "maxZ": -1 },
-      "floor": "oak",
-      "floorColor": "#a97b4e",
-      "camera": { "x": 2, "z": -3.5, "yaw": 2.2, "pitch": -0.1 },
-      "referencePhotos": [],
-      "furniture": [
-        { "type": "box", "x": 1, "z": -5, "w": 2, "h": 0.5, "d": 1.6, "color": "#5d4e3d", "solid": true, "rot": 0 },
-        { "type": "box", "x": 3, "z": -2.5, "w": 0.6, "h": 0.7, "d": 0.5, "color": "#8a6a4f", "solid": true, "rot": 0 }
-      ]
-    },
-    {
-      "id": "bathroom",
-      "name": "Bathroom",
-      "bounds": { "minX": 0, "minZ": -1, "maxX": 3, "maxZ": 2 },
-      "floor": "tile",
-      "floorColor": "#d4d0c8",
-      "camera": { "x": 1.5, "z": 0.5, "yaw": -2.5, "pitch": -0.1 },
-      "referencePhotos": [],
-      "furniture": [
-        { "type": "box", "x": 1, "z": 0, "w": 0.6, "h": 0.85, "d": 0.5, "color": "#ffffff", "solid": true, "rot": 0 },
-        { "type": "box", "x": 2.2, "z": 1, "w": 0.6, "h": 0.35, "d": 0.5, "color": "#ffffff", "solid": true, "rot": 0 }
-      ]
-    }
-  ],
-  "walls": [
-    { "a": [-4, -6], "b": [-4, 4], "height": 2.7, "thickness": 0.12, "color": "#e7e1d5", "openings": [{ "start": 2, "end": 3, "bottom": 0, "top": 2.1, "glass": false }] },
-    { "a": [-4, 4], "b": [4, 4], "height": 2.7, "thickness": 0.12, "color": "#e7e1d5", "openings": [{ "start": 1, "end": 2.5, "bottom": 0.9, "top": 2.2, "glass": true }] },
-    { "a": [4, 4], "b": [4, -6], "height": 2.7, "thickness": 0.12, "color": "#e7e1d5", "openings": [] },
-    { "a": [4, -6], "b": [-4, -6], "height": 2.7, "thickness": 0.12, "color": "#e7e1d5", "openings": [{ "start": 1.5, "end": 2.5, "bottom": 0, "top": 2.1, "glass": false }] },
-    { "a": [0, -6], "b": [0, 4], "height": 2.7, "thickness": 0.12, "color": "#e7e1d5", "openings": [{ "start": 1, "end": 2, "bottom": 0, "top": 2.1, "glass": false }, { "start": 3, "end": 4, "bottom": 0, "top": 2.1, "glass": false }] },
-    { "a": [-4, -2], "b": [0, -2], "height": 2.7, "thickness": 0.12, "color": "#e7e1d5", "openings": [{ "start": 1.5, "end": 2.5, "bottom": 0, "top": 2.1, "glass": false }] },
-    { "a": [0, -1], "b": [3, -1], "height": 2.7, "thickness": 0.12, "color": "#e7e1d5", "openings": [{ "start": 0.5, "end": 1.5, "bottom": 0, "top": 2.1, "glass": false }] }
-  ],
-  "lights": [
-    { "x": -2, "y": 2.2, "z": 1, "color": "#ffd6a0", "intensity": 1.1, "distance": 7 },
-    { "x": -2, "y": 2.2, "z": -4, "color": "#ffd6a0", "intensity": 1.1, "distance": 7 },
-    { "x": 2, "y": 2.2, "z": -3.5, "color": "#ffd6a0", "intensity": 1.1, "distance": 7 },
-    { "x": 1.5, "y": 2.2, "z": 0.5, "color": "#ffd6a0", "intensity": 1.1, "distance": 7 }
-  ],
-  "water": [],
-  "unrecreated": ["Real plan.png and reference photos not provided; this is a generic demo layout."]
-};
-
-function load() {
+async function load() {
   try {
-    const data = HOUSE_DATA;
+    const res = await fetch('house.json', { cache: 'no-cache' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
     if (!Array.isArray(data.rooms) || !data.rooms.length) throw new Error('house.json has no rooms yet');
     house = data;
     initScene();
@@ -501,6 +524,7 @@ function load() {
     $('#refsBtn').disabled = false;
     ready = true;
     console.log('Walkthrough loaded successfully');
+    if (house.unrecreated?.length) console.warn('Unrecreated items:', house.unrecreated);
   } catch (err) {
     fail(`Could not start the walkthrough: ${err.message}.`);
   }
