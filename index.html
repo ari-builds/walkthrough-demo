@@ -412,11 +412,92 @@ function captureRoom() {
   a.click();
 }
 
-async function load() {
+const HOUSE_DATA = {
+  "_instruction": "Demo house.json with generic sample rooms for the walkthrough scaffold. Replace with real client data when available.",
+  "title": "Demo Property Walkthrough",
+  "plan": "assets/plan.png",
+  "eyeHeight": 1.62,
+  "exposure": 1.0,
+  "wallHeight": 2.7,
+  "bounds": { "minX": -8, "minZ": -8, "maxX": 8, "maxZ": 8 },
+  "sun": { "x": -14, "y": 9, "z": -11 },
+  "rooms": [
+    {
+      "id": "living",
+      "name": "Living Room",
+      "bounds": { "minX": -4, "minZ": -2, "maxX": 0, "maxZ": 4 },
+      "floor": "oak",
+      "floorColor": "#a97b4e",
+      "camera": { "x": -2, "z": 1, "yaw": 0.8, "pitch": -0.1 },
+      "referencePhotos": [],
+      "furniture": [
+        { "type": "box", "x": -3, "z": 0, "w": 2, "h": 0.7, "d": 1, "color": "#5d4e3d", "solid": true, "rot": 0 },
+        { "type": "box", "x": -1, "z": -1.5, "w": 1.2, "h": 0.4, "d": 0.7, "color": "#8a6a4f", "solid": true, "rot": 0 },
+        { "type": "cylinder", "x": -3.5, "z": 2.5, "r": 0.3, "h": 1.2, "color": "#3d3630", "solid": true }
+      ]
+    },
+    {
+      "id": "kitchen",
+      "name": "Kitchen",
+      "bounds": { "minX": -4, "minZ": -6, "maxX": 0, "maxZ": -2 },
+      "floor": "oak",
+      "floorColor": "#a97b4e",
+      "camera": { "x": -2, "z": -4, "yaw": -0.5, "pitch": -0.1 },
+      "referencePhotos": [],
+      "furniture": [
+        { "type": "box", "x": -3.5, "z": -2.5, "w": 1, "h": 0.9, "d": 0.6, "color": "#6b5b4a", "solid": true, "rot": 0 },
+        { "type": "box", "x": -1.5, "z": -5.5, "w": 1, "h": 0.9, "d": 0.6, "color": "#6b5b4a", "solid": true, "rot": 0 }
+      ]
+    },
+    {
+      "id": "bedroom",
+      "name": "Bedroom",
+      "bounds": { "minX": 0, "minZ": -6, "maxX": 4, "maxZ": -1 },
+      "floor": "oak",
+      "floorColor": "#a97b4e",
+      "camera": { "x": 2, "z": -3.5, "yaw": 2.2, "pitch": -0.1 },
+      "referencePhotos": [],
+      "furniture": [
+        { "type": "box", "x": 1, "z": -5, "w": 2, "h": 0.5, "d": 1.6, "color": "#5d4e3d", "solid": true, "rot": 0 },
+        { "type": "box", "x": 3, "z": -2.5, "w": 0.6, "h": 0.7, "d": 0.5, "color": "#8a6a4f", "solid": true, "rot": 0 }
+      ]
+    },
+    {
+      "id": "bathroom",
+      "name": "Bathroom",
+      "bounds": { "minX": 0, "minZ": -1, "maxX": 3, "maxZ": 2 },
+      "floor": "tile",
+      "floorColor": "#d4d0c8",
+      "camera": { "x": 1.5, "z": 0.5, "yaw": -2.5, "pitch": -0.1 },
+      "referencePhotos": [],
+      "furniture": [
+        { "type": "box", "x": 1, "z": 0, "w": 0.6, "h": 0.85, "d": 0.5, "color": "#ffffff", "solid": true, "rot": 0 },
+        { "type": "box", "x": 2.2, "z": 1, "w": 0.6, "h": 0.35, "d": 0.5, "color": "#ffffff", "solid": true, "rot": 0 }
+      ]
+    }
+  ],
+  "walls": [
+    { "a": [-4, -6], "b": [-4, 4], "height": 2.7, "thickness": 0.12, "color": "#e7e1d5", "openings": [{ "start": 2, "end": 3, "bottom": 0, "top": 2.1, "glass": false }] },
+    { "a": [-4, 4], "b": [4, 4], "height": 2.7, "thickness": 0.12, "color": "#e7e1d5", "openings": [{ "start": 1, "end": 2.5, "bottom": 0.9, "top": 2.2, "glass": true }] },
+    { "a": [4, 4], "b": [4, -6], "height": 2.7, "thickness": 0.12, "color": "#e7e1d5", "openings": [] },
+    { "a": [4, -6], "b": [-4, -6], "height": 2.7, "thickness": 0.12, "color": "#e7e1d5", "openings": [{ "start": 1.5, "end": 2.5, "bottom": 0, "top": 2.1, "glass": false }] },
+    { "a": [0, -6], "b": [0, 4], "height": 2.7, "thickness": 0.12, "color": "#e7e1d5", "openings": [{ "start": 1, "end": 2, "bottom": 0, "top": 2.1, "glass": false }, { "start": 3, "end": 4, "bottom": 0, "top": 2.1, "glass": false }] },
+    { "a": [-4, -2], "b": [0, -2], "height": 2.7, "thickness": 0.12, "color": "#e7e1d5", "openings": [{ "start": 1.5, "end": 2.5, "bottom": 0, "top": 2.1, "glass": false }] },
+    { "a": [0, -1], "b": [3, -1], "height": 2.7, "thickness": 0.12, "color": "#e7e1d5", "openings": [{ "start": 0.5, "end": 1.5, "bottom": 0, "top": 2.1, "glass": false }] }
+  ],
+  "lights": [
+    { "x": -2, "y": 2.2, "z": 1, "color": "#ffd6a0", "intensity": 1.1, "distance": 7 },
+    { "x": -2, "y": 2.2, "z": -4, "color": "#ffd6a0", "intensity": 1.1, "distance": 7 },
+    { "x": 2, "y": 2.2, "z": -3.5, "color": "#ffd6a0", "intensity": 1.1, "distance": 7 },
+    { "x": 1.5, "y": 2.2, "z": 0.5, "color": "#ffd6a0", "intensity": 1.1, "distance": 7 }
+  ],
+  "water": [],
+  "unrecreated": ["Real plan.png and reference photos not provided; this is a generic demo layout."]
+};
+
+function load() {
   try {
-    const res = await fetch('house.json', { cache: 'no-store' });
-    if (!res.ok) throw new Error(`house.json returned ${res.status}`);
-    const data = await res.json();
+    const data = HOUSE_DATA;
     if (!Array.isArray(data.rooms) || !data.rooms.length) throw new Error('house.json has no rooms yet');
     house = data;
     initScene();
@@ -426,7 +507,7 @@ async function load() {
     $('#refsBtn').disabled = false;
     ready = true;
   } catch (err) {
-    fail(`Could not start the walkthrough: ${err.message}. If you opened this file directly, use a local HTTP server instead of file://.`);
+    fail(`Could not start the walkthrough: ${err.message}.`);
   }
 }
 
